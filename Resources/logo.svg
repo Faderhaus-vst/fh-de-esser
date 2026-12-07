@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- PB-Logo-Muster: dunkle Kachel, Symbol als Strich in der Farbe des Plugins (Strich 12, runde Enden) -->
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="#111111"/>
+  <rect x="4.5" y="4.5" width="247" height="247" rx="55.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+  <g fill="none" stroke="#c084fc" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <!-- De-Esser: ein „S“, darüber ein Pfeil nach unten (Absenkung) -->
+    <path d="M150 112 C150 96 136 88 120 88 C102 88 90 98 90 112 C90 128 104 132 122 136 C142 140 158 146 158 164 C158 180 144 190 124 190 C106 190 92 182 90 166"/>
+    <path d="M182 56 V100"/>
+    <path d="M168 86 L182 100 L196 86"/>
+  </g>
+</svg>
