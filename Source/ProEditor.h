@@ -12,8 +12,10 @@
 
 #include "FhPro.h"
 #include "DeEsserDsp.h"
+#include "FhSmooth.h"
 #include <array>
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace deesserui
@@ -107,8 +109,8 @@ namespace deesserui
             return m;
         }
 
-        /** Spektrum aus dem Abgriff rechnen und glätten (Anstieg schnell, Abfall ~300 ms). */
-        void updateSpectrum (bool immediate)
+        /** Spektrum aus dem Abgriff rechnen und glätten (Anstieg schnell, Abfall ~300 ms; dt = Sekunden seit dem letzten Bild). */
+        void updateSpectrum (double dt, bool immediate)
         {
             std::array<float, SpectrumTap::fftSize> buf;
             tap.latest (buf);
@@ -130,7 +132,7 @@ namespace deesserui
                 const float db = juce::Decibels::gainToDecibels (m * 4.0f / (float) SpectrumTap::fftSize, -120.0f);
                 const float lv = juce::jlimit (0.0f, 1.0f, (db + 84.0f) / 66.0f);
                 auto& shown = bars[(size_t) i];
-                shown = immediate || lv > shown ? lv : juce::jmax (lv, shown - 0.035f);
+                shown = immediate ? lv : lv > shown ? shown + (lv - shown) * pb::smooth::approach (dt, 25.0f) : juce::jmax (lv, shown - 1.05f * (float) dt);
             }
         }
 
@@ -155,14 +157,16 @@ namespace deesserui
             const float dx = W / (float) (numFrames - 1);
             juce::Path in;
             in.startNewSubPath (0.0f, HH);
+            historyPts.resize ((size_t) numFrames);
             for (int k = 0; k < numFrames; ++k)
-                in.lineTo ((float) k * dx, LY (at (k).keyDb));
+                historyPts[(size_t) k] = { (float) k * dx, LY (at (k).keyDb) };
+            pb::smooth::addCurve (in, historyPts, false);
             in.lineTo (W, HH);
             in.closeSubPath();
             g.setColour (look.dark ? juce::Colour (154, 163, 174).withAlpha (0.12f) : juce::Colour (90, 98, 110).withAlpha (0.10f));
             g.fillPath (in);
             g.setColour (look.dark ? juce::Colour (200, 206, 214).withAlpha (0.4f) : juce::Colour (60, 66, 74).withAlpha (0.35f));
-            g.strokePath (in, juce::PathStrokeType (1.1f));
+            g.strokePath (in, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
             // Absenkung: Akzent-Striche von oben (jedes zweite Bild)
             for (int k = 0; k < numFrames; k += 2)
@@ -400,6 +404,7 @@ namespace deesserui
         SpectrumTap& tap;
         pro::ParamRef threshold, hp, lp;
         std::vector<Frame> frames;
+        std::vector<juce::Point<float>> historyPts;
         int write = 0;
         std::array<float, numBars> bars {};
         juce::dsp::FFT fft { SpectrumTap::fftOrder };
@@ -468,8 +473,13 @@ namespace deesserui
 
             setHintKey ("hint.drag");
             layoutContent();
-            display.updateSpectrum (true);
+            display.updateSpectrum (0.0, true);
             tick();
+            clock = std::make_unique<pb::smooth::FrameClock> (display, [this] (double dt)
+            {
+                display.updateSpectrum (dt, false);
+                display.repaint (0, 186, designW, 354 - 186);
+            });
         }
 
     protected:
@@ -499,7 +509,6 @@ namespace deesserui
         {
             if (poll)
                 display.push (poll());
-            display.updateSpectrum (false);
             threshold.setActivityDb (display.recentPeakGr());
             display.repaint (0, 0, designW, 354);
         }
@@ -514,5 +523,6 @@ namespace deesserui
         pro::Knob range, hp, lp;
         pro::ArcSlider link, lookahead;
         pro::GlowTag listen;
+        std::unique_ptr<pb::smooth::FrameClock> clock;   // zuletzt: wird zuerst gelöscht
     };
 }
